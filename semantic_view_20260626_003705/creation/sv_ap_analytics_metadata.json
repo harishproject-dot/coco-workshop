@@ -1,0 +1,13 @@
+{
+  "semantic_view_name": "SV_AP_ANALYTICS",
+  "target_database": "COCO_WORKSHOP",
+  "target_schema": "PIPELINE_LAB",
+  "request_id": "44127a41-3559-4b2f-8637-f11c91dbbc90",
+  "warnings": [],
+  "errors": [],
+  "suggestions_applied": [],
+  "suggestions_filtered": [],
+  "tables_included": [
+    "COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES"
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "json_proto": {
+    "name": "SV_AP_ANALYTICS",
+    "database": "COCO_WORKSHOP",
+    "schema": "PIPELINE_LAB",
+    "tables": [
+      {
+        "database": "COCO_WORKSHOP",
+        "schema": "PIPELINE_LAB",
+        "table": "SILVER_AP_INVOICES",
+        "columnNames": [
+          "SOURCE_SYSTEM",
+          "INVOICE_ID",
+          "INVOICE_NUMBER",
+          "VENDOR_ID",
+          "VENDOR_NAME",
+          "INVOICE_DATE",
+          "DUE_DATE",
+          "INVOICE_AMOUNT",
+          "CURRENCY_CODE",
+          "PAYMENT_TERMS",
+          "PO_NUMBER",
+          "DESCRIPTION",
+          "GL_ACCOUNT",
+          "COST_CENTER",
+          "APPROVAL_STATUS",
+          "CREATED_AT",
+          "ORG_ID",
+          "SOURCE_DETAIL"
+        ]
+      }
+    ],
+    "sqlSource": {
+      "queries": [
+        {
+          "sqlText": "SELECT VENDOR_NAME, SUM(INVOICE_AMOUNT) AS total_spend FROM COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES WHERE INVOICE_DATE >= DATEADD(MONTH, -12, CURRENT_DATE()) GROUP BY VENDOR_NAME ORDER BY total_spend DESC",
+          "correspondingQuestion": "Total AP spend by vendor over the last 12 months"
+        },
+        {
+          "sqlText": "SELECT DATE_TRUNC('MONTH', INVOICE_DATE) AS invoice_month, COST_CENTER, COUNT(*) AS invoice_count FROM COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES GROUP BY invoice_month, COST_CENTER ORDER BY invoice_month, COST_CENTER",
+          "correspondingQuestion": "Invoice count by month and business unit"
+        },
+        {
+          "sqlText": "SELECT VENDOR_NAME, SUM(INVOICE_AMOUNT) AS unpaid_amount, COUNT(*) AS unpaid_count FROM COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES WHERE APPROVAL_STATUS = 'PENDING' GROUP BY VENDOR_NAME ORDER BY unpaid_amount DESC LIMIT 10",
+          "correspondingQuestion": "Top 10 vendors by unpaid invoice amount"
+        },
+        {
+          "sqlText": "SELECT APPROVAL_STATUS, COUNT(*) AS invoice_count, SUM(INVOICE_AMOUNT) AS total_amount FROM COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES GROUP BY APPROVAL_STATUS",
+          "correspondingQuestion": "What is the total invoice amount and count by approval status?"
+        },
+        {
+          "sqlText": "SELECT VENDOR_NAME, INVOICE_NUMBER, INVOICE_AMOUNT, CURRENCY_CODE, DUE_DATE FROM COCO_WORKSHOP.PIPELINE_LAB.SILVER_AP_INVOICES WHERE DUE_DATE < CURRENT_DATE() AND APPROVAL_STATUS = 'PENDING' ORDER BY DUE_DATE ASC",
+          "correspondingQuestion": "Which invoices are past due and still pending approval?"
+        }
+      ]
+    },
+    "semanticDescription": "Accounts Payable invoice analytics model for tracking vendor spend, invoice aging, approval workflow status, and cost center allocation. Supports finance operations teams in monitoring AP obligations, identifying overdue payments, and analyzing spend patterns across business units.",
+    "metadata": {
+      "warehouse": "COMPUTE_WH"
+    }
+  }
+}

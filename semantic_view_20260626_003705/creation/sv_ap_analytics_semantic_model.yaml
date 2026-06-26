@@ -1,0 +1,227 @@
+name: SV_AP_ANALYTICS
+description: Accounts Payable invoice analytics model for tracking vendor spend, invoice
+  aging, approval workflow status, and cost center allocation. Supports finance operations
+  teams in monitoring AP obligations, identifying overdue payments, and analyzing
+  spend patterns across business units.
+tables:
+  - name: SILVER_AP_INVOICES
+    base_table:
+      database: COCO_WORKSHOP
+      schema: PIPELINE_LAB
+      table: SILVER_AP_INVOICES
+    description: >
+      Curated accounts payable invoice records from all source ERP systems.
+      Each row represents a single vendor invoice at the line-item grain,
+      with approval workflow status and GL coding.
+    primary_key:
+      columns:
+        - INVOICE_ID
+    dimensions:
+      - name: SOURCE_SYSTEM
+        expr: SOURCE_SYSTEM
+        data_type: VARCHAR
+        description: ERP system of origin (e.g. SAP, Oracle, NetSuite, Workday).
+        synonyms:
+          - erp
+          - source
+          - originating system
+      - name: INVOICE_ID
+        expr: INVOICE_ID
+        data_type: VARCHAR
+        description: Unique system-generated identifier for the invoice record.
+      - name: INVOICE_NUMBER
+        expr: INVOICE_NUMBER
+        data_type: VARCHAR
+        description: Business-facing invoice number assigned by the vendor.
+        synonyms:
+          - invoice no
+          - inv number
+      - name: VENDOR_ID
+        expr: VENDOR_ID
+        data_type: VARCHAR
+        description: Internal identifier for the supplier or vendor.
+        synonyms:
+          - supplier id
+      - name: VENDOR_NAME
+        expr: VENDOR_NAME
+        data_type: VARCHAR
+        description: Legal or trade name of the vendor who issued the invoice.
+        synonyms:
+          - supplier
+          - vendor
+          - supplier name
+      - name: CURRENCY_CODE
+        expr: CURRENCY_CODE
+        data_type: VARCHAR
+        description: ISO 4217 currency code for the invoice amount (USD, EUR, GBP). Amounts in different currencies are not directly comparable without conversion.
+        synonyms:
+          - currency
+      - name: PAYMENT_TERMS
+        expr: PAYMENT_TERMS
+        data_type: VARCHAR
+        description: Contractual payment terms defining days until payment is due (e.g. NET30, NET60).
+        synonyms:
+          - terms
+          - payment period
+      - name: PO_NUMBER
+        expr: PO_NUMBER
+        data_type: VARCHAR
+        description: Purchase order number linked to this invoice for three-way matching.
+        synonyms:
+          - purchase order
+          - PO
+      - name: DESCRIPTION
+        expr: DESCRIPTION
+        data_type: VARCHAR
+        description: Free-text description of the goods or services invoiced.
+      - name: GL_ACCOUNT
+        expr: GL_ACCOUNT
+        data_type: VARCHAR
+        description: General ledger account code for expense classification (format XXXX-XX).
+        synonyms:
+          - account code
+          - ledger account
+          - GL code
+      - name: COST_CENTER
+        expr: COST_CENTER
+        data_type: VARCHAR
+        description: Organizational cost center responsible for the expense (format CC-DEPT-NN). Represents the business unit incurring the cost.
+        synonyms:
+          - business unit
+          - department
+          - cost centre
+          - BU
+      - name: APPROVAL_STATUS
+        expr: APPROVAL_STATUS
+        data_type: VARCHAR
+        description: Current workflow status of the invoice. APPROVED means cleared for payment; PENDING means awaiting approval.
+        synonyms:
+          - status
+          - workflow status
+      - name: ORG_ID
+        expr: ORG_ID
+        data_type: VARCHAR
+        description: Internal organization or legal-entity identifier.
+      - name: SOURCE_DETAIL
+        expr: SOURCE_DETAIL
+        data_type: VARCHAR
+        description: Additional source-system metadata such as region code.
+    time_dimensions:
+      - name: INVOICE_DATE
+        expr: INVOICE_DATE
+        data_type: DATE
+        description: Date the invoice was issued by the vendor. Primary time dimension for spend trending.
+        synonyms:
+          - invoice date
+          - date issued
+      - name: DUE_DATE
+        expr: DUE_DATE
+        data_type: DATE
+        description: Date by which payment must be made per agreed payment terms. Used for aging and past-due analysis.
+        synonyms:
+          - payment due date
+          - due by
+      - name: CREATED_AT
+        expr: CREATED_AT
+        data_type: TIMESTAMP_NTZ
+        description: Timestamp when the invoice record was created in the system.
+    facts:
+      - name: INVOICE_AMOUNT
+        expr: INVOICE_AMOUNT
+        data_type: NUMBER
+        description: Total monetary amount of the invoice in the stated currency. Primary measure for spend analysis.
+        synonyms:
+          - amount
+          - spend
+          - invoice value
+    metrics:
+      - name: TOTAL_AP_SPEND
+        expr: SUM(INVOICE_AMOUNT)
+        description: Total accounts payable spend (sum of all invoice amounts). Note - only meaningful when filtered to a single currency or when cross-currency comparison is acceptable.
+        synonyms:
+          - total spend
+          - total invoiced
+          - AP spend
+      - name: INVOICE_COUNT
+        expr: COUNT(INVOICE_ID)
+        description: Total number of invoices.
+        synonyms:
+          - number of invoices
+          - invoice volume
+          - count of invoices
+      - name: AVERAGE_INVOICE_AMOUNT
+        expr: AVG(INVOICE_AMOUNT)
+        description: Average invoice amount across selected invoices.
+        synonyms:
+          - avg invoice
+          - mean invoice value
+      - name: PENDING_AMOUNT
+        expr: SUM(CASE WHEN APPROVAL_STATUS = 'PENDING' THEN INVOICE_AMOUNT ELSE 0 END)
+        description: Total amount of invoices still awaiting approval.
+        synonyms:
+          - unpaid amount
+          - outstanding amount
+          - unapproved amount
+      - name: PENDING_INVOICE_COUNT
+        expr: COUNT(CASE WHEN APPROVAL_STATUS = 'PENDING' THEN INVOICE_ID END)
+        description: Number of invoices still pending approval.
+        synonyms:
+          - unpaid count
+          - outstanding invoices
+    filters:
+      - name: LAST_12_MONTHS
+        expr: INVOICE_DATE >= DATEADD(MONTH, -12, CURRENT_DATE())
+        description: Restricts to invoices issued in the last 12 months.
+        synonyms:
+          - past year
+          - trailing 12 months
+          - LTM
+      - name: PENDING_ONLY
+        expr: APPROVAL_STATUS = 'PENDING'
+        description: Restricts to invoices that are still pending approval.
+        synonyms:
+          - unapproved
+          - outstanding
+          - not yet approved
+      - name: PAST_DUE
+        expr: DUE_DATE < CURRENT_DATE() AND APPROVAL_STATUS = 'PENDING'
+        description: Invoices that are past their due date and still not approved for payment.
+        synonyms:
+          - overdue
+          - late
+          - past due date
+verified_queries:
+  - name: total_spend_by_vendor_12m
+    question: Total AP spend by vendor over the last 12 months
+    sql: SELECT VENDOR_NAME, SUM(INVOICE_AMOUNT) AS total_spend FROM silver_ap_invoices
+      WHERE INVOICE_DATE >= DATEADD(MONTH, -12, CURRENT_DATE) GROUP BY VENDOR_NAME
+      ORDER BY total_spend DESC
+    verified_at: 1782435518
+    verified_by: Semantic Model Generator
+  - name: invoice_count_by_month_and_bu
+    question: Invoice count by month and business unit
+    sql: SELECT DATE_TRUNC('MONTH', INVOICE_DATE) AS invoice_month, COST_CENTER, COUNT(*)
+      AS invoice_count FROM silver_ap_invoices GROUP BY invoice_month, COST_CENTER
+      ORDER BY invoice_month, COST_CENTER
+    verified_at: 1782435518
+    verified_by: Semantic Model Generator
+  - name: top_10_vendors_unpaid
+    question: Top 10 vendors by unpaid invoice amount
+    sql: SELECT VENDOR_NAME, SUM(INVOICE_AMOUNT) AS unpaid_amount, COUNT(*) AS unpaid_count
+      FROM silver_ap_invoices WHERE APPROVAL_STATUS = 'PENDING' GROUP BY VENDOR_NAME
+      ORDER BY unpaid_amount DESC LIMIT 10
+    verified_at: 1782435518
+    verified_by: Semantic Model Generator
+  - name: amount_and_count_by_status
+    question: What is the total invoice amount and count by approval status?
+    sql: SELECT APPROVAL_STATUS, COUNT(*) AS invoice_count, SUM(INVOICE_AMOUNT) AS
+      total_amount FROM silver_ap_invoices GROUP BY APPROVAL_STATUS
+    verified_at: 1782435518
+    verified_by: Semantic Model Generator
+  - name: past_due_pending_invoices
+    question: Which invoices are past due and still pending approval?
+    sql: SELECT VENDOR_NAME, INVOICE_NUMBER, INVOICE_AMOUNT, CURRENCY_CODE, DUE_DATE
+      FROM silver_ap_invoices WHERE DUE_DATE < CURRENT_DATE AND APPROVAL_STATUS =
+      'PENDING' ORDER BY DUE_DATE ASC
+    verified_at: 1782435518
+    verified_by: Semantic Model Generator
